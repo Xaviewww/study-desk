@@ -1,0 +1,7 @@
+node_modules/
+__pycache__/
+*.pyc
+study-desk-backup-*.zip
+/data/
+/dev/files/
+/dev/*.png

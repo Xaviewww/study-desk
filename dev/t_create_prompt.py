@@ -1,0 +1,49 @@
+from harness import *
+with sync_playwright() as pw:
+    br=browser(pw)
+    pg=br.new_page(viewport=dict(width=440,height=860),device_scale_factor=2); errs=[]
+    pg.on('pageerror',lambda e:errs.append(str(e))); pg.on('console',lambda m:errs.append(m.text) if m.type=='error' and 'fonts' not in m.text and 'ERR_' not in m.text else None)
+    ctx=pg.context; ctx.grant_permissions(['clipboard-read','clipboard-write'],origin='http://127.0.0.1:8123')
+    pg.add_init_script(mock); pg.goto('http://127.0.0.1:8123/index.html#week'); pg.wait_for_selector('.ev')
+    T=lambda s:pg.inner_text(s); import re
+    clip=lambda: pg.evaluate("navigator.clipboard.readText()")
+    DB=lambda pre: pg.evaluate("p=>Object.entries(__D).filter(([k])=>k.startsWith(p)).map(([k,v])=>({id:k,...v}))",pre)
+    pg.click('.ev[data-id=b1]'); pg.click('[data-act=addfiles]')
+    pg.set_input_files('#f-files',['files/Lecture 2 Boundary layers.pdf','files/FM1_Klausur_WS24.pdf','files/Exercise 3.pptx','files/Chapter.docx']); wait(pg,"document.querySelectorAll('.job').length==4&&!document.querySelector('.job .bar')",timeout=60000); pg.keyboard.press('Escape')
+    pg.click('[data-act=make]'); pg.wait_for_selector('#f-mkfile'); mid=[m['id'].split('/')[1] for m in DB('materials/') if m.get('name')=='Lecture 2 Boundary layers'][0]
+    pg.select_option('#f-mkfile',mid); pg.wait_for_timeout(150); ok('prose PDF defaults to text',pg.is_checked('input[value=text]')); pg.check('#mk-sum'); pg.fill('#f-mkn','6'); pg.screenshot(path='b1.png')
+    pg.click('[data-mk=go]'); pg.click('[data-mk=copy]'); pg.wait_for_timeout(100); p=clip(); ok('prompt has course + count','[[page 17]]' in p and 'Exactly 6 flashcards' in p and 'One summary' in p); pg.screenshot(path='b2.png')
+    q=lambda n,k: f'Reynolds number compares inertia and viscous forces (item {n}.{k})'
+    cards=[dict(question=f'Question number {w} about boundary layers?',answer='Uses `Re = ρUL/μ` and **care**\n- first\n- second',topic='Flow',source=f'page {i+3}',quote=q(i+3,2)) for i,w in enumerate(['alpha','beta','gamma','delta'])]
+    cards.append(dict(question='Invented <img src=x onerror=window.hacked=1>?',answer='No basis',topic='Flow',source='page 4',quote='entirely made up statement about jets')); cards.append(dict(cards[0]))
+    rep=lambda c,s=None: 'Here it is\n```json\n'+json.dumps(dict(flashcards=c,summary=s),ensure_ascii=False,indent=1)+'\n```'
+    summ=dict(title='Boundary layers in short',sections=[dict(heading='Basics',content='The **Reynolds number** `Re`\n- inertia\n- viscosity',source='pages 3-5',quote=q(4,1)),dict(heading='More',content='Text',source='page 9',quote=q(9,1))])
+    def paste(sel,t): pg.evaluate("t=>navigator.clipboard.writeText(t)",t); pg.click(sel); pg.keyboard.press('Control+a'); pg.keyboard.press('Control+v'); pg.wait_for_timeout(150)
+    n0=len(pg.evaluate("Object.keys(__D)")); paste('.mk-in','{"flashcards":[{"question":"a'); ok('cut reply: clear error, nothing saved','stops before the end' in T('.mk-msg') and len(pg.evaluate("Object.keys(__D)"))==n0,T('.mk-msg')); pg.screenshot(path='b3.png')
+    paste('.mk-in',rep(cards,summ)); pg.wait_for_selector('.mk-item'); ok('preview: 5 cards, repeat left out',pg.locator('.mk-item').count()==7 and '1 repeated card left out' in T('.mk')); ok('flagged invented',pg.locator('.mk-item .warn-t').count()==1); ok('no code run',not pg.evaluate('window.hacked')); pg.screenshot(path='b4.png')
+    pg.click('[data-item=c1] [data-mk=edit]'); pg.fill('[data-item=c1] [data-p=question]','Edited question?'); pg.click('[data-item=c1] [data-mk=edit]'); ok('edit','Edited question?' in T('[data-item=c1]'))
+    pg.click('[data-item=c2] [data-mk=del]'); ok('remove updates count','Save 4 cards + summary' in T('#mk-bar'),T('#mk-bar'))
+    pg.click('[data-item=c4] [data-mk=redo]'); pg.click('#mk-redo [data-mk=copy]'); pg.wait_for_timeout(80); p=clip(); ok('redo prompt: one card, near pages only','Exactly 1 flashcard,' in p and 'Invented' in p and '[[page 4]]' in p and '[[page 9]]' not in p and 'One summary' not in p)
+    paste('#mk-redo .mk-in',json.dumps(dict(flashcards=[dict(question='Better question?',answer='Yes',topic='Flow',source='page 4',quote=q(4,3))]))); ok('redo replaces','Better question?' in T('[data-item=c4]') and pg.locator('.mk-item .warn-t').count()==0)
+    pg.click('[data-item=c0] [data-mk=src]'); pg.wait_for_selector('.pg canvas'); pg.wait_for_timeout(400); ok('source opens page 3',pg.input_value('#rd-p')=='3'); pg.click('#rd-x'); pg.wait_for_selector('.mk-item'); ok('back to preview, edits kept','Edited question?' in T('.mk'))
+    pg.reload(); pg.wait_for_selector('#rail'); pg.click('#rail [data-v=exams]'); pg.click('.substrip[data-id=fm1]'); pg.click('[data-act=make]'); pg.wait_for_selector('.mk-item'); ok('draft survives reload','Edited question?' in T('.mk') and 'Better question?' in T('.mk'))
+    # failed save leaves nothing
+    pg.evaluate("window.__failSet='decks/'"); pg.click('[data-mk=save]'); wait(pg,"document.querySelector('#toast')?.innerText.includes('Nothing was saved')",timeout=30000); ok('failed save: no leftovers',len(DB('cards/'))==1 and len(DB('summaries/'))==1 and pg.locator('.mk-item').count()>0); pg.evaluate("window.__failSet=null")
+    pg.click('[data-mk=save]'); wait(pg,"document.querySelector('#toast')?.innerText.includes('Saved 4 cards')"); dk=[d for d in DB('decks/') if d.get('origin')]; ok('saved to right course',len(dk)==1 and dk[0]['subject']=='fm1' and dk[0]['cardCount']==4 and len(DB('cards/'))==5)
+    ok('old deck untouched',pg.evaluate("__D['decks/k'].cardCount")==1); ok('tile: 2 decks','5 cards in 2 decks' in T('.hub-grid') and '2 summaries' in T('.hub-grid'),T('.hub-grid')); pg.screenshot(path='b5.png')
+    pg.click('.hub-tile[data-act=decks]'); pg.screenshot(path='b6.png'); pg.click('#sf .grow:has-text("Boundary")'); ok('study new deck','Question number alpha' in T('.fcard')); pg.click('[data-act=fcflip]'); pg.wait_for_timeout(50); pg.screenshot(path='b7.png'); ok('card shows source','page 3' in T('.fcard .src')); pg.click('.fcard .src'); pg.wait_for_selector('.pg canvas'); pg.wait_for_timeout(300); ok('card source opens page',pg.input_value('#rd-p')=='3'); pg.click('#rd-x'); ok('card still open',pg.locator('.fc-grades').count()==1); pg.click('.fcg.good'); pg.click('.wkbar [data-act=subject]')
+    pg.click('.hub-tile[data-act=summaries]'); ok('old link summary kept',pg.locator('#sf a[href="https://claude.ai/x"]').count()==1); pg.click('[data-act=sumopen]'); pg.wait_for_selector('.rich h1'); pg.screenshot(path='b8.png'); pg.click('.rich .src >> nth=0'); pg.wait_for_selector('.pg canvas'); pg.click('#rd-x'); pg.wait_for_selector('.rich h1'); ok('summary source and back',True); pg.click('#rd-x')
+    # add to the existing deck, with a scan by attachment, then undo
+    sc=[m['id'].split('/')[1] for m in DB('materials/') if 'Klausur' in m.get('name','')][0]
+    pg.click('[data-act=make]'); pg.select_option('#f-mkfile',sc); pg.wait_for_timeout(150); ok('scan: attach only',pg.is_checked('input[value=attach]') and pg.is_disabled('input[value=text]')); pg.click('[data-mk=go]'); pg.click('[data-mk=copy]'); pg.wait_for_timeout(80); p=clip(); ok('attach prompt has no course text','attached file' in p and '<course_document>' not in p)
+    paste('.mk-in',json.dumps(dict(flashcards=[dict(question='Scan question?',answer='a',source='page 2',quote='whatever it says here')]))); pg.wait_for_selector('.mk-item'); ok('scan note','could not be checked' in T('.mk')); pg.select_option('#f-mktarget','k'); pg.wait_for_timeout(100); pg.click('[data-mk=save]'); wait(pg,"document.querySelector('#toast')?.innerText.includes('Saved 1 card')"); ok('added to old deck',pg.evaluate("__D['decks/k'].cardCount")==2 and pg.evaluate("!!__D['cards/k-001']"),[c['id'] for c in DB('cards/')])
+    pg.click('#toast [data-act=undo]'); pg.wait_for_timeout(600); ok('undo restores old deck',pg.evaluate("__D['decks/k'].cardCount")==1 and not pg.evaluate("!!__D['cards/k-001']"))
+    # several parts: 110 attached pages can't be made here, so use short parts of text
+    pg.click('[data-act=make]'); pg.select_option('#f-mkfile',mid); pg.wait_for_timeout(150); pg.click('[data-mk=go]'); pg.check('#mk-short'); pg.wait_for_timeout(150); k=pg.locator('.mk-part').count(); ok('short parts split',k>=2,k)
+    for i in range(k): paste('.mk-in >> nth=0',json.dumps(dict(flashcards=[dict(question=f'Part question {"abcdefgh"[i]*5} here?',answer='a',source='page 2',quote=q(2,2))])))
+    pg.wait_for_selector('.mk-item'); ok('parts merged',pg.locator('.mk-item').count()==k); ok('says fewer than asked','of the 20 cards' in T('.mk')); pg.keyboard.press('Escape'); ok('draft toast','draft is kept' in T('#toast'))
+    # docx: text only; delete generated deck
+    pg.evaluate("localStorage.setItem('sd-make','')"); pg.reload(); pg.wait_for_selector('#rail'); pg.click('#rail [data-v=exams]'); pg.click('.substrip[data-id=fm1]'); pg.click('[data-act=make]'); dx=[m['id'].split('/')[1] for m in DB('materials/') if m.get('name')=='Chapter'][0]; pg.select_option('#f-mkfile',dx); pg.wait_for_timeout(150); ok('docx: no attach',pg.is_disabled('input[value=attach]')); pg.click('#rd-x')
+    pg.click('.hub-tile[data-act=decks]'); pg.click('#sf .file:has-text("Boundary") [data-act=deckedit]'); pg.click('[data-do=delete]'); pg.click('[data-do=yes]'); pg.wait_for_timeout(500); ok('delete deck removes cards and progress',len(DB('cards/'))==1 and len(DB('cardstate/'))==0,[len(DB('cards/')),DB('cardstate/')])
+    pg.set_viewport_size(dict(width=360,height=700)); pg.emulate_media(color_scheme='dark'); pg.click('[data-act=make]'); pg.wait_for_selector('#f-mkfile'); ok('360 px fits',pg.evaluate("document.querySelector('#rd-body').scrollWidth<=document.querySelector('#rd-body').clientWidth")); pg.screenshot(path='b9.png')
+    print('errors:',errs); finish(); br.close()

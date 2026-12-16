@@ -1,0 +1,6 @@
+playwright
+reportlab
+pillow
+python-docx
+python-pptx
+zstandard

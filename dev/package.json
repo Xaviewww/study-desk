@@ -1,0 +1,6 @@
+{
+  "name": "study-desk-dev",
+  "private": true,
+  "type": "module",
+  "dependencies": { "acorn": "^8", "eslint-scope": "^8", "globals": "^16" }
+}

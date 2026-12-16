@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Study Desk</title>
+<meta name="claude:search" content="A personal study planner and calendar for exams. It shows today, the week and the month with study blocks, classes and exam countdowns. Opening a block shows that course's page, with flashcards, summaries and a library of uploaded lectures, exercises and past exams that open in a built-in reader.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600&family=Barlow:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="css/app.css">
+<!-- preload (written by dev/check.mjs) -->
+<link rel="modulepreload" href="js/main.js">
+<link rel="modulepreload" href="js/core.js">
+<link rel="modulepreload" href="js/schema.js">
+<link rel="modulepreload" href="js/db.js">
+<link rel="modulepreload" href="js/nav.js">
+<link rel="modulepreload" href="js/extend.js">
+<link rel="modulepreload" href="js/ui.js">
+<link rel="modulepreload" href="js/courses.js">
+<link rel="modulepreload" href="js/features.js">
+<link rel="modulepreload" href="js/today.js">
+<link rel="modulepreload" href="js/blocks.js">
+<link rel="modulepreload" href="js/plan.js">
+<link rel="modulepreload" href="js/milestones.js">
+<link rel="modulepreload" href="js/week.js">
+<link rel="modulepreload" href="js/month.js">
+<link rel="modulepreload" href="js/exams.js">
+<link rel="modulepreload" href="js/cards.js">
+<link rel="modulepreload" href="js/library.js">
+<link rel="modulepreload" href="js/progress.js">
+<link rel="modulepreload" href="js/course.js">
+<!-- /preload -->
+</head>
+<body>
+<div id="app">
+  <header class="top">
+    <span class="brand">Study Desk</span>
+    <span class="tminus" id="tminus"></span>
+    <span class="dot" id="dot" title="Connecting"></span>
+    <button class="ib" id="undoBtn" data-act="undo" disabled title="Undo the last change">Undo</button>
+    <button class="ib" data-act="more" aria-label="Settings, backup, history and sync">···</button>
+  </header>
+  <main id="view"><div class="empty">Loading your exams, study blocks and progress…</div></main>
+  <nav class="rail" id="rail"></nav>
+</div>
+<div id="readerRoot"></div>
+<div id="sheetRoot"></div>
+<div id="toastRoot"></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
