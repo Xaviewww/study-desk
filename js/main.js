@@ -30,7 +30,7 @@ const soon = () => { if (!queued) { queued = true; requestAnimationFrame(() => {
 V.view = [location.hash.slice(1), store('sd-view'), 'week'].find(isTab);
 setChrome();
 connect(soon, status).then(ok => {
-  if (!ok) { $('#view').innerHTML = empty('Study Desk needs its database. Open this page through claude.ai while signed in.'); return }
+  if (!ok) { $('#view').innerHTML = empty('Study Desk needs its database. Start it with its launcher: “Study Desk.bat” on Windows, or python server/app.py.'); return }
   setInterval(() => { if (!$('#sf')) render() }, 60000);
   warmUp();
 });

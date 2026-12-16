@@ -15,6 +15,8 @@ No build step: the files the browser loads are the source.
 | `js/course.js` `cards.js` `library.js` `milestones.js` `blocks.js` `courses.js` | The course page and what it shows |
 | `js/setup.js` `data.js` `more.js` `files.js` `reader.js` `summaries.js` `cards-edit.js` `maker.js` `ask.js` `save.js` `text.js` | Opened on a click, loaded then |
 | `js/lib/` | Work without a screen: `import.js` (file formats), `anki.js`, `generate.js` (prompts, reply checks), `providers.js` (AI services), `backup.js` |
+| `js/lib/local.js` | The services (db, assets, downloads) when the app runs with `server/app.py` |
+| `server/app.py` | The local server: serves the app, SQLite database, file store. Python standard library only |
 | `vendor/` | pdf.js, JSZip, KaTeX, sql.js, fzstd. Loaded only when needed |
 
 ## To add…
@@ -33,6 +35,7 @@ No build step: the files the browser loads are the source.
 ## Checks
 Once: `npm install` in `dev/`, then `pip install -r dev/requirements.txt`. Google Chrome must be installed (or set `CHROME` to another Chromium).
 - `python dev/run_all.py`: every check. `python dev/run_all.py cards`: one test.
+- `python server/app.py`: the real app with its real data (Windows: `Study Desk.bat`). `--data FOLDER` for another data folder, `--port N`.
 - `python dev/demo.py`: the app with an invented semester, in a window. Add `empty` to see the first start.
 
 `dev/check.mjs` also writes the import lines and the preload list, so never edit those by hand. It finds missing names, unused exports and buttons without an action.

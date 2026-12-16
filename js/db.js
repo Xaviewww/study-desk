@@ -5,6 +5,8 @@ import { render } from './nav.js';
 import { COLS, SCHEMA } from './schema.js';
 import { toast } from './ui.js';
 export let db = null, assets = null, downloads = null;
+/* runtime: where the services come from. claude.ai (or a test) sets window.claude; otherwise the local server (lib/local.js). */
+export let runtime = null;
 /* loaded: everything the calendar needs has arrived. hold: no redraw while a restore or erase is running. */
 export let loaded = false, hold = false;
 export const setHold = x => { hold = x };
@@ -15,7 +17,7 @@ export const allLoaded = () => COLS.every(c => fresh.has(c));
 
 /* Keeps S in step with the database. onData runs after every change, status(state, text) when the connection changes. */
 export async function connect(onData, status) {
-  const c = window.claude;
+  const c = runtime = window.claude || await import('./lib/local.js').then(m => m.local(), () => null);
   db = c && c.use ? await c.use('db') : null;
   if (!db) return false;
   c.use('assets').then(a => { assets = a }, () => {});
@@ -26,7 +28,7 @@ export async function connect(onData, status) {
     db.collection(col).onSnapshot(q => {
       S[col] = Object.fromEntries(q.docs.map(d => [d.id, d.data()]));
       if (!q.metadata.fromCache) fresh.add(col);
-      if (!loaded && START.every(x => fresh.has(x))) { loaded = true; clearTimeout(timer); status('live', 'Live') }
+      if (!loaded && START.every(x => fresh.has(x))) { loaded = true; clearTimeout(timer); status('live', 'Live'); setTimeout(trimHistory, 3000) }
       onData();
     }, () => status('lost', 'Connection lost. Reload to reconnect.'));
   return true;
@@ -75,6 +77,12 @@ export async function undo() {
   await enqueue(() => record({ action: 'undo', summary: what }));
   toast(what);
   render();
+}
+/* History is kept for Undo and the list in ···. Once there are more than KEEP lines, the oldest go, so it can't grow forever. */
+const KEEP = 2000;
+function trimHistory() {
+  const old = list('history').sort(newest).slice(KEEP);
+  if (old.length) pool(old.map(h => 'history/' + h.id), p => dbTry(() => db.doc(p).delete())).catch(() => {});
 }
 /* Lines of history that would bring back something without its course, cards or files lose their Undo. */
 export const forgetUndo = test => { for (const h of undoable().filter(test)) enqueue(() => setUndone(h.id)).catch(() => {}) };

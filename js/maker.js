@@ -4,7 +4,7 @@
 import { askError, askService } from './ask.js';
 import { decksOf } from './cards.js';
 import { $, S, esc, list, numbers, plain, plural, store, subj } from './core.js';
-import { enqueue, errText } from './db.js';
+import { enqueue, errText, runtime } from './db.js';
 import { extend, run } from './extend.js';
 import { filesOf, loadUnits } from './library.js';
 import { render } from './nav.js';
@@ -60,7 +60,7 @@ async function openMaker(subject, material) {
   b.addEventListener('paste', mkPaste);
   $('#mk-bar').addEventListener('click', mkClick);
   try {
-    [, PROV] = await Promise.all([needGL(), import('./lib/providers.js').then(P => P.available(window.claude))]);
+    [, PROV] = await Promise.all([needGL(), import('./lib/providers.js').then(P => P.available(runtime))]);
   } catch (e) {
     if (R === r) b.innerHTML = empty('This screen can’t be opened right now. Check your connection and try again.');
     return;
