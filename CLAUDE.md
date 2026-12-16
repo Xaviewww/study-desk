@@ -1,6 +1,6 @@
 # Study Desk
 
-Application d'étude pour étudiants : calendrier et planning de révision, fichiers de cours, flashcards (répétition espacée), résumés. Elle fonctionne aujourd'hui comme **artefact dans claude.ai**. But de ce dépôt : en faire une **application autonome**, d'abord pour son auteur, puis pour d'autres étudiants.
+Application d'étude pour étudiants : calendrier et planning de révision, fichiers de cours, flashcards (répétition espacée), résumés. Elle est née comme **artefact dans claude.ai** et tourne maintenant aussi sur le PC avec `server/app.py`. But de ce dépôt : en faire une **application autonome**, d'abord pour son auteur, puis pour d'autres étudiants.
 
 L'auteur est étudiant en ingénierie, pas développeur de métier. Parle-lui en français, explique les choix techniques simplement, et indique ce qu'il doit faire lui-même. **L'interface et les commentaires du code restent en anglais.**
 
@@ -18,6 +18,7 @@ L'auteur est étudiant en ingénierie, pas développeur de métier. Parle-lui en
 - `docs/donnees.md` : les données enregistrées et leurs formats.
 
 ## Commandes
+- `python server/app.py` (ou double-clic sur `Study Desk.bat` sous Windows) : lance l'app avec ses vraies données, sur ce PC seulement. Les données sont dans `%APPDATA%\StudyDesk` (Windows) ; `--data DOSSIER` pour en choisir un autre
 - `python dev/demo.py` : ouvre l'app avec un semestre inventé (`empty` pour le premier lancement)
 - `python dev/run_all.py` : toutes les vérifications ; à faire passer avant chaque commit
 - `python dev/run_all.py cards` : un seul test (`dev/t_cards.py`)

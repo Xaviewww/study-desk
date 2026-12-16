@@ -1,5 +1,12 @@
 # Ce que claude.ai fournit, et qu'il faut remplacer
 
+**État (étape 1) :** `server/app.py` (serveur local) et `js/lib/local.js` (côté page) fournissent `db`, `assets`, `downloads` et `/_blob/{id}` avec le contrat ci-dessous. `js/db.js` utilise `window.claude` s'il existe (claude.ai, tests), sinon le serveur local. Reste à faire : `sample` (étape 2).
+
+- Base : SQLite, une ligne par document (`docs(path, parent, data)`), fichier `study-desk.sqlite3` du dossier de données. Fichiers : sous-dossier `files/`.
+- Une autre fenêtre ou un autre onglet est tenu à jour par `/api/events` (Server-Sent Events) : la page relit la collection modifiée.
+- Sécurité : 127.0.0.1 seulement ; lien secret ouvert au démarrage, échangé contre un cookie `HttpOnly; SameSite=Strict` ; `Host`, `Origin` et `Sec-Fetch-Site` vérifiés ; écriture seulement avec l'en-tête `X-Requested-With: StudyDesk` ; seuls `index.html`, `css/`, `js/` et `vendor/` sont servis ; les fichiers stockés sont servis avec `CSP: sandbox`.
+- Test : `dev/t_server.py`.
+
 L'app ne parle à la plateforme que par `window.claude.use(nom)`, qui renvoie un service ou `null`. Le plus simple est de fournir **les mêmes services avec le même contrat** : les écrans n'ont alors presque pas à changer. `dev/mock.js` et `dev/mock_ai.js` en sont des versions simulées, utiles comme modèles.
 
 | Service | Utilisé dans | Rôle |
@@ -48,7 +55,7 @@ Documentation : https://code.claude.com/docs/en/headless
 - Garder une politique CSP stricte ; celle de `dev/harness.py` est un bon point de départ.
 
 ## Autres restes de claude.ai
-- `index.html` : les balises `claude:…` et les polices Google. Pour une app ouverte à d'autres, héberger les polices avec l'app.
+- `index.html` : fait, les polices Barlow sont dans `css/fonts/` (licence OFL jointe).
 - `js/main.js`, `js/maker.js`, `js/data.js` et `js/lib/providers.js` : textes qui citent claude.ai, l’app Claude ou l’abonnement.
 - `js/more.js` : l'échange manuel avec un chat (« Copy snapshot »).
 
