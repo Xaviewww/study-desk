@@ -20,7 +20,7 @@ MAX_ASSET = 200 * 1024 * 1024
 CSP = ("default-src 'self'; script-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; "
        "connect-src 'self'; worker-src 'self' blob:; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 COOKIE = 'sd_session'
-MAX_PROMPT = 8 * 1024 * 1024
+MAX_PROMPT = 32 * 1024 * 1024  # a prompt with up to 20 page pictures
 
 
 def _load(name):
@@ -247,6 +247,9 @@ def make_handler(store, hub, token, port, ai):
             if name.startswith('ai/') and name.count('/') == 1 and m == 'PATCH':
                 try: return self.json(ai.change(name[3:], json.loads(self.body() or b'null')))
                 except (ValueError, ai_module.AiError): raise ApiError('invalid_argument')
+            if name == 'models' and m == 'GET':
+                try: return self.json(ai.models(q.get('s', '')))
+                except ai_module.AiError as e: raise ApiError(e.code)
             if name == 'ask' and m == 'POST': return self.ask(q.get('s', ''))
             raise ApiError('not_found', 404)
 

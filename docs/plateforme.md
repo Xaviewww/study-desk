@@ -1,6 +1,6 @@
 # Ce que claude.ai fournit, et qu'il faut remplacer
 
-**État (étape 1) :** `server/app.py` (serveur local) et `js/lib/local.js` (côté page) fournissent `db`, `assets`, `downloads` et `/_blob/{id}` avec le contrat ci-dessous. `js/db.js` utilise `window.claude` s'il existe (claude.ai, tests), sinon le serveur local. Étape 2 : `server/ai.py` fournit les services d'IA (service `ai` de `local.js`, voir plus bas). Claude Code est fait ; les services par clé API restent à faire.
+**État (étape 1) :** `server/app.py` (serveur local) et `js/lib/local.js` (côté page) fournissent `db`, `assets`, `downloads` et `/_blob/{id}` avec le contrat ci-dessous. `js/db.js` utilise `window.claude` s'il existe (claude.ai, tests), sinon le serveur local. Étape 2 : `server/ai.py` fournit les services d'IA (service `ai` de `local.js`, voir plus bas). Claude Code et les services par clé API (Anthropic, Mistral, OpenAI) sont faits.
 
 - Base : SQLite, une ligne par document (`docs(path, parent, data)`), fichier `study-desk.sqlite3` du dossier de données. Fichiers : sous-dossier `files/`.
 - Une autre fenêtre ou un autre onglet est tenu à jour par `/api/events` (Server-Sent Events) : la page relit la collection modifiée.
@@ -53,7 +53,7 @@ Le reste de l'app ne connaît que la forme décrite en tête de `js/lib/provider
 
 Documentation : https://code.claude.com/docs/en/headless
 
-**Services par clé API** (Anthropic, Mistral, OpenAI…) : l'appel part du serveur, jamais de la page. Sur un PC, la clé va dans le coffre du système (Gestionnaire d'identification de Windows). Vérifier les modèles et les prix au moment de le faire.
+**Services par clé API (fait) :** `AnthropicKey`, `MistralKey`, `OpenAIKey` dans `server/ai.py`. L'appel part du serveur, jamais de la page, en HTTP simple (`urllib`) pour rester sans dépendance. La clé va dans le Gestionnaire d'identification de Windows (`wincred`), ailleurs dans `keys.json` (droits 600) ; jamais dans `ai.json`, la base, une sauvegarde ou une réponse à la page. Le modèle est modifiable dans ··· > AI services (avec la liste des modèles de la clé), car les noms changent souvent : les valeurs par défaut sont à revérifier avant une diffusion. Images : Anthropic et OpenAI oui (10 par partie), Mistral pas encore.
 
 ## Sécurité du serveur local
 - Écouter sur `127.0.0.1` uniquement.

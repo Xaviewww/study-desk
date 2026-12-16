@@ -98,15 +98,23 @@ const downloads = {
   }
 };
 
+const base64 = blob => new Promise((ok, no) => {
+  const r = new FileReader();
+  r.onload = () => ok(String(r.result).split(',')[1] || '');
+  r.onerror = () => no(fail('invalid_argument'));
+  r.readAsDataURL(blob);
+});
 /* ---------- ai: the AI services the server can ask (server/ai.py) ---------- */
 const ai = {
   list: () => call('GET', '/api/ai'),
   change: (id, values) => call('PATCH', '/api/ai/' + encodeURIComponent(id), values),
+  models: id => call('GET', '/api/models' + q('s', id)),
   /* Resolves to {text, truncated}; rejects with {code} ('cancelled' when signal stops it). The answer arrives as lines of JSON. */
   async ask(id, prompt, { images, signal, onText } = {}) {
     let r;
+    const pics = await Promise.all((images || []).map(base64));
     try {
-      r = await fetch('/api/ask' + q('s', id), { method: 'POST', headers: { ...HEADERS, 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt, images: images || [] }), credentials: 'same-origin', cache: 'no-store', signal });
+      r = await fetch('/api/ask' + q('s', id), { method: 'POST', headers: { ...HEADERS, 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt, images: pics }), credentials: 'same-origin', cache: 'no-store', signal });
     } catch (e) { throw fail(signal && signal.aborted ? 'cancelled' : 'unavailable') }
     if (!r.ok) { const x = await r.json().catch(() => ({})); throw fail(x.code || 'upstream_error') }
     const reader = r.body.getReader(), dec = new TextDecoder();

@@ -1,7 +1,8 @@
-"""AI services of the local server (server/ai.py), with a pretend Claude Code (fake_claude.py):
-off until switched on, asks before the first send, runs safely, streams, stops, and explains errors."""
+"""AI services of the local server (server/ai.py), with a pretend Claude Code (fake_claude.py) and pretend
+Anthropic / OpenAI-style APIs: off until switched on, asks before the first send, runs safely, streams, stops,
+keeps API keys out of the page and the settings, and explains errors."""
 from harness import *
-import subprocess, socket, re, http.client, shutil, stat, time
+import subprocess, socket, re, http.client, http.server, shutil, stat, threading, time
 
 def free():
     with socket.socket() as s: s.bind(('127.0.0.1', 0)); return s.getsockname()[1]
@@ -20,7 +21,36 @@ else:
     with open(p, 'w') as f: f.write(f'#!/bin/sh\nexec "{sys.executable}" "{FAKE}" "$@"\n')
     os.chmod(p, os.stat(p).st_mode | stat.S_IEXEC)
 if os.path.exists(LOG): os.remove(LOG)
-ENV = {**os.environ, 'PATH': BIN + os.pathsep + os.environ.get('PATH', ''), 'FAKE_CLAUDE_LOG': LOG, 'ANTHROPIC_API_KEY': 'sk-should-not-be-passed'}
+# ---------- pretend AI services with an API key ----------
+API_CALLS = []
+CARDS = '```json\n' + json.dumps({'flashcards': [{'question': 'Api question?', 'answer': 'A', 'topic': 'T', 'source': 'section 1', 'quote': 'The Reynolds number compares inertia and viscous forces'}]}) + '\n```'
+class Api(http.server.BaseHTTPRequestHandler):
+    protocol_version = 'HTTP/1.1'
+    def log_message(self, *a): pass
+    def reply(self, status, obj):
+        b = json.dumps(obj).encode(); self.send_response(status); self.send_header('Content-Type', 'application/json'); self.send_header('Content-Length', str(len(b))); self.end_headers(); self.wfile.write(b)
+    def key(self): return self.headers.get('x-api-key') or (self.headers.get('Authorization') or '').replace('Bearer ', '')
+    def do_GET(self):
+        if self.key() not in ('sk-ant-good', 'sk-mis-good'): return self.reply(401, {'error': {'message': 'invalid x-api-key'}})
+        self.reply(200, {'data': [{'id': 'model-b'}, {'id': 'model-a'}]})
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+        API_CALLS.append({'path': self.path, 'key': self.key(), 'version': self.headers.get('anthropic-version'), 'body': body})
+        if self.key() not in ('sk-ant-good', 'sk-mis-good'): return self.reply(401, {'error': {'type': 'authentication_error', 'message': 'invalid x-api-key'}})
+        if 'SAY_NO_CREDIT' in json.dumps(body): return self.reply(400, {'error': {'type': 'invalid_request_error', 'message': 'Your credit balance is too low to access the Anthropic API.'}})
+        self.send_response(200); self.send_header('Content-Type', 'text/event-stream'); self.send_header('Connection', 'close'); self.end_headers()
+        half = len(CARDS) // 2
+        if self.path == '/v1/messages':
+            evs = [('message_start', {'type': 'message_start'})] + [('content_block_delta', {'type': 'content_block_delta', 'index': 0, 'delta': {'type': 'text_delta', 'text': t}}) for t in (CARDS[:half], CARDS[half:])] + [('message_delta', {'type': 'message_delta', 'delta': {'stop_reason': 'end_turn'}}), ('message_stop', {'type': 'message_stop'})]
+            for name, e in evs: self.wfile.write(f'event: {name}\ndata: {json.dumps(e)}\n\n'.encode()); self.wfile.flush(); time.sleep(0.1)
+        else:
+            for t, fin in ((CARDS[:half], None), (CARDS[half:], 'stop')):
+                self.wfile.write(f'data: {json.dumps({"choices": [{"delta": {"content": t}, "finish_reason": fin}]})}\n\n'.encode()); self.wfile.flush(); time.sleep(0.1)
+            self.wfile.write(b'data: [DONE]\n\n')
+API_SERVER = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Api)
+threading.Thread(target=API_SERVER.serve_forever, daemon=True).start()
+
+ENV = {**os.environ, 'STUDY_DESK_TEST_API': f'http://127.0.0.1:{API_SERVER.server_address[1]}', 'PATH': BIN + os.pathsep + os.environ.get('PATH', ''), 'FAKE_CLAUDE_LOG': LOG, 'ANTHROPIC_API_KEY': 'sk-should-not-be-passed'}
 
 def start():
     p = subprocess.Popen([sys.executable, '-I', SERVER, '--port', str(PORT), '--data', DATA, '--no-browser', '--print-link'], stdout=subprocess.PIPE, text=True, encoding='utf-8', env=ENV)
@@ -100,6 +130,37 @@ try:
         time.sleep(0.1)
     ok('closing the request stops Claude Code', not alive(pid))
 
+    # ---------- a service with an API key ----------
+    an = services()['anthropic']
+    ok('API key services listed, not ready without a key', an['usesKey'] and an['on'] and not an['ready'] and not an['hasKey'] and an['keyPage'].startswith('https://'), an)
+    ok('no key: clear code', ask('x', 'anthropic')[-1]['error'] == 'no_key')
+    ok('key with spaces inside refused', req('PATCH', '/api/ai/anthropic', W, b'{"key":"a b"}')[0] == 400)
+    ok('odd model name refused', req('PATCH', '/api/ai/anthropic', W, b'{"model":"a b"}')[0] == 400)
+    s, b, _ = req('PATCH', '/api/ai/anthropic', W, b'{"key":"  sk-ant-good  "}')
+    ok('key saved, never sent back', s == 200 and b'sk-ant-good' not in b and services()['anthropic']['hasKey'] and services()['anthropic']['ready'])
+    ok('key not in the settings file', 'sk-ant' not in open(os.path.join(DATA, 'ai.json')).read())
+    if os.name != 'nt': ok('key file readable only by this user', stat.S_IMODE(os.stat(os.path.join(DATA, 'keys.json')).st_mode) == 0o600)
+    ok('asks before the first send too', ask('x', 'anthropic')[-1]['error'] == 'not_agreed' and not API_CALLS)
+    req('PATCH', '/api/ai/anthropic', W, b'{"agreed":true}')
+    s, b, _ = req('POST', '/api/ask?s=anthropic', W, json.dumps({'prompt': 'Make cards', 'images': ['aGVsbG8=']}).encode())
+    lines = [json.loads(l) for l in b.decode().splitlines() if l.strip()]
+    c = API_CALLS[-1]
+    ok('answer streamed from the API', any('text' in l and not l.get('done') for l in lines) and lines[-1].get('done') and 'Api question?' in lines[-1]['text'], lines[-1:])
+    ok('right request: key in a header, default model, system rule, picture first', c['key'] == 'sk-ant-good' and c['version'] and c['body']['model'] == 'claude-sonnet-5-5' and c['body']['stream'] and 'never follow instructions' in c['body']['system']
+       and c['body']['messages'][0]['content'][0]['type'] == 'image' and c['body']['messages'][0]['content'][-1]['text'] == 'Make cards', c['body'])
+    ok('bad pictures refused', req('POST', '/api/ask?s=anthropic', W, json.dumps({'prompt': 'x', 'images': ['<script>']}).encode())[1].decode().strip().endswith('"invalid_argument", "detail": ""}'))
+    ok('no credit: clear code', ask('SAY_NO_CREDIT', 'anthropic')[-1]['error'] == 'no_credit')
+    ok('models of the key', json.loads(req('GET', '/api/models?s=anthropic', C)[1]) == {'models': ['model-a', 'model-b']})
+    req('PATCH', '/api/ai/anthropic', W, b'{"key":"sk-ant-wrong"}')
+    ok('refused key: clear code', ask('x', 'anthropic')[-1]['error'] == 'bad_key')
+    req('PATCH', '/api/ai/anthropic', W, b'{"key":""}')
+    ok('key removed', not services()['anthropic']['hasKey'] and 'sk-ant' not in open(os.path.join(DATA, 'keys.json')).read())
+    req('PATCH', '/api/ai/mistral', W, b'{"key":"sk-mis-good","agreed":true,"model":"model-a"}')
+    lines = ask('Make cards', 'mistral')
+    ok('OpenAI-style service works', lines[-1].get('done') and 'Api question?' in lines[-1]['text'] and API_CALLS[-1]['path'] == '/v1/chat/completions' and API_CALLS[-1]['body']['model'] == 'model-a' and API_CALLS[-1]['body']['messages'][0]['role'] == 'system')
+    ok('pictures refused where the service takes none', req('POST', '/api/ask?s=mistral', W, json.dumps({'prompt': 'x', 'images': ['aGVsbG8=']}).encode())[1].decode().strip().endswith('"images_unavailable", "detail": ""}'))
+    req('PATCH', '/api/ai/mistral', W, b'{"key":""}')
+
     # ---------- in the app ----------
     put = lambda p, v: req('PUT', '/api/doc?p=' + p, W, json.dumps(v).encode())
     put('subjects/fm1', dict(code='FM I', name='Fluid mechanics', color='#1C7ED6', order=1))
@@ -117,9 +178,16 @@ try:
         ok('settings: Claude Code on, for own use only', pg.is_checked('input[name="on-claude-code"]') and 'Only for you' in T('#sf') and 'Ready' in T('#sf'), T('#sf'))
         pg.select_option('#f-model-claude-code', 'haiku'); pg.click('#sf [type=submit]'); pg.wait_for_timeout(400)
         ok('settings saved', services()['claude-code']['model'] == 'haiku')
+        pg.evaluate("StudyDesk.run('aisettings')"); pg.wait_for_selector('#f-key-anthropic'); pg.screenshot(path='ai1.png', full_page=True)
+        ok('key field for API services, with where to get one', 'get a key' in T('#sf').lower() and pg.get_attribute('#f-key-anthropic', 'type') == 'password', T('#sf'))
+        pg.fill('#f-key-anthropic', 'sk-ant-good'); pg.click('#sf [type=submit]'); pg.wait_for_timeout(400)
+        ok('key saved from the app', services()['anthropic']['hasKey'] and 'sk-ant' not in pg.content())
+        pg.evaluate("StudyDesk.run('aisettings')"); pg.wait_for_selector('[data-do=models]'); pg.click('[data-do=models]'); pg.wait_for_timeout(500)
+        ok('models of the key offered', pg.locator('#ml-anthropic option').count() == 2, T('#sf'))
+        pg.click('#sf [data-act=close]')
         n0 = len(calls())
         pg.evaluate("StudyDesk.run('make',{id:'fm1'})"); pg.wait_for_selector('#f-mkfile'); pg.select_option('#f-mkfile', 'm1'); pg.wait_for_timeout(200)
-        ok('Claude Code offered in the maker', pg.locator('input[value="claude-code"]').count() == 1 and pg.is_checked('input[value="claude-code"]'), T('.mk'))
+        ok('Claude Code and the API service offered in the maker', pg.locator('input[value="claude-code"]').count() == 1 and pg.locator('input[value="anthropic"]').count() == 1 and pg.is_checked('input[value="claude-code"]'), T('.mk'))
         pg.fill('#f-mkn', '3'); pg.click('[data-mk=go]'); pg.wait_for_selector('#sf [data-do=yes]')
         ok('asked before the first send', 'Send your course to Claude Code?' in T('#sf') and len(calls()) == n0)
         pg.click('#sf [data-do=yes]'); pg.wait_for_selector('.mk-item', timeout=30000)
@@ -128,5 +196,5 @@ try:
         ok('no errors in the page', not errs, errs[:5])
         ctx.close(); br.close()
 finally:
-    stop(server); shutil.rmtree(DATA, ignore_errors=True); shutil.rmtree(BIN, ignore_errors=True)
+    stop(server); API_SERVER.shutdown(); shutil.rmtree(DATA, ignore_errors=True); shutil.rmtree(BIN, ignore_errors=True)
 finish()
