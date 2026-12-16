@@ -387,6 +387,18 @@ function mkRunView(m, units) {
     }).join('')}
     <div class="acts">${busy ? '<button class="btn" data-mk="stop">Stop</button>' : `<button class="btn ${done ? '' : 'pri'}" data-mk="run">${done || run.some(x => x && x.bad) ? `Try the missing part${P.length - done > 1 ? 's' : ''} again` : 'Continue'}</button>`}${!busy && done ? `<button class="btn pri" data-mk="preview">Continue with ${done} of ${P.length} parts</button>` : ''}${!busy && !done ? '<button class="btn" data-mk="tocopy">Use another chatbot</button>' : ''}</div>`;
 }
+/* The person is told before their course is sent to a service for the first time. */
+function consent(go) {
+  const P = prov();
+  if (!P || P.agreed !== false) return go();
+  ask(
+    `Send your course to ${P.name}?`,
+    `<p>To write cards and summaries, the content of your course file is sent to ${esc(P.name)} (${esc(P.company)}). ${esc(P.note)}</p><p class="note">You are asked once for each service.</p>`,
+    'Send my course',
+    () => P.agree().then(go, () => toast('This could not be saved. Try again.')),
+    { danger: false }
+  );
+}
 const asking = r => ({ service: prov(), layer: r, material: S.materials[G.material], signal: r.ctl.signal });
 async function mkRun() {
   const r = R;
@@ -477,11 +489,13 @@ function mkClick(e) {
     if (!G.cards && !G.sum) return toast('Choose flashcards, a summary or both.');
     G.n = Math.min(GL.LIMITS.cards, Math.max(1, Math.round(+$('#f-mkn').value) || 20));
     G.results = [];
-    if (prov()) {
-      G.step = 'run';
-      draftSave();
-      mkShow().then(() => mkRun());
-    } else {
+    if (prov())
+      consent(() => {
+        G.step = 'run';
+        draftSave();
+        mkShow().then(() => mkRun());
+      });
+    else {
       G.step = 'prompts';
       draftSave();
       mkShow();
@@ -507,11 +521,11 @@ function mkClick(e) {
           if (b.isConnected) b.textContent = 'Copy prompt';
         }, 2500);
       }, show);
-  } else if (a === 'run') mkRun();
+  } else if (a === 'run') consent(mkRun);
   else if (a === 'stop') {
     if (R.ctl) R.ctl.abort();
     b.disabled = true;
-  } else if (a === 'redorun') mkRedoRun();
+  } else if (a === 'redorun') consent(mkRedoRun);
   else if (a === 'tocopy') {
     if (R.ctl) return toast('Wait for the current request, or close this screen.');
     G.via = 'copy';
