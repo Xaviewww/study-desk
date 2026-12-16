@@ -21,7 +21,8 @@ const LATER = {
   reader: ['file', 'src'],
   summaries: ['summaries', 'sumopen', 'sumedit', 'sumnew'],
   'cards-edit': ['decks', 'deckedit', 'addcards', 'cardedit'],
-  maker: ['make']
+  maker: ['make'],
+  ai: ['aisettings']
 };
 for (const [file, names] of Object.entries(LATER))
   for (const name of names) {
@@ -36,7 +37,7 @@ export const warmUp = () => (window.requestIdleCallback || setTimeout)(() => { f
 
 extend({
   add: [{ at: 10, label: 'Study block', act: 'newblock' }, { at: 20, label: 'Class', act: 'newclass' }, { at: 30, label: 'Exam', act: 'newexam' }, { at: 40, label: 'Course', act: 'newcourse' }],
-  more: [{ at: 10, label: 'Planner settings', act: 'planner' }, { at: 20, label: 'Backup and data', act: 'data' }],
+  more: [{ at: 10, label: 'Planner settings', act: 'planner' }, { at: 20, label: 'Backup and data', act: 'data' }, { at: 30, label: 'AI services', act: 'aisettings' }],
   actions: {
     close: closeSheet,
     add: () => {

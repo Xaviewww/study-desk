@@ -1,4 +1,4 @@
-/* Study Desk on its own computer: the services claude.ai gave the app (db, assets, downloads), provided by
+/* Study Desk on its own computer: the services claude.ai gave the app (db, assets, downloads), and the AI services (ai), provided by
    server/app.py with the same contract (docs/plateforme.md). The rest of the app does not know the difference.
    local() resolves to {use(name)} when the server answers, or null. */
 const client = Math.random().toString(36).slice(2);
@@ -98,9 +98,45 @@ const downloads = {
   }
 };
 
+/* ---------- ai: the AI services the server can ask (server/ai.py) ---------- */
+const ai = {
+  list: () => call('GET', '/api/ai'),
+  change: (id, values) => call('PATCH', '/api/ai/' + encodeURIComponent(id), values),
+  /* Resolves to {text, truncated}; rejects with {code} ('cancelled' when signal stops it). The answer arrives as lines of JSON. */
+  async ask(id, prompt, { images, signal, onText } = {}) {
+    let r;
+    try {
+      r = await fetch('/api/ask' + q('s', id), { method: 'POST', headers: { ...HEADERS, 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt, images: images || [] }), credentials: 'same-origin', cache: 'no-store', signal });
+    } catch (e) { throw fail(signal && signal.aborted ? 'cancelled' : 'unavailable') }
+    if (!r.ok) { const x = await r.json().catch(() => ({})); throw fail(x.code || 'upstream_error') }
+    const reader = r.body.getReader(), dec = new TextDecoder();
+    let buf = '';
+    try {
+      for (;;) {
+        const { value, done } = await reader.read();
+        buf += dec.decode(value || new Uint8Array(), { stream: !done });
+        let k;
+        while ((k = buf.indexOf('\n')) >= 0) {
+          const t = buf.slice(0, k).trim();
+          buf = buf.slice(k + 1);
+          if (!t) continue;
+          const m = JSON.parse(t);
+          if (m.error) throw fail(m.error);
+          if (m.done) return { text: String(m.text), truncated: !!m.truncated };
+          if (typeof m.text === 'string' && onText) onText(m.text);
+        }
+        if (done) throw fail('upstream_error');
+      }
+    } catch (e) {
+      if (signal && signal.aborted) throw fail('cancelled');
+      throw e && e.code ? e : fail('upstream_error');
+    } finally { reader.cancel().catch(() => {}) }
+  }
+};
+
 export async function local() {
   try { await call('GET', '/api/collection' + q('c', 'meta')) } catch (e) { return null }
   await follow();
-  const services = { db, assets, downloads };
+  const services = { db, assets, downloads, ai };
   return { use: async name => services[name] || null };
 }

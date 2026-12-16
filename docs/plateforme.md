@@ -1,6 +1,6 @@
 # Ce que claude.ai fournit, et qu'il faut remplacer
 
-**État (étape 1) :** `server/app.py` (serveur local) et `js/lib/local.js` (côté page) fournissent `db`, `assets`, `downloads` et `/_blob/{id}` avec le contrat ci-dessous. `js/db.js` utilise `window.claude` s'il existe (claude.ai, tests), sinon le serveur local. Reste à faire : `sample` (étape 2).
+**État (étape 1) :** `server/app.py` (serveur local) et `js/lib/local.js` (côté page) fournissent `db`, `assets`, `downloads` et `/_blob/{id}` avec le contrat ci-dessous. `js/db.js` utilise `window.claude` s'il existe (claude.ai, tests), sinon le serveur local. Étape 2 : `server/ai.py` fournit les services d'IA (service `ai` de `local.js`, voir plus bas). Claude Code est fait ; les services par clé API restent à faire.
 
 - Base : SQLite, une ligne par document (`docs(path, parent, data)`), fichier `study-desk.sqlite3` du dossier de données. Fichiers : sous-dossier `files/`.
 - Une autre fenêtre ou un autre onglet est tenu à jour par `/api/events` (Server-Sent Events) : la page relit la collection modifiée.
@@ -38,10 +38,17 @@ Limites actuelles : 256 Ko par document, 25 000 documents, pas de transaction, l
 ## `sample`, et les autres IA
 Le reste de l'app ne connaît que la forme décrite en tête de `js/lib/providers.js`. **Ajouter un service = ajouter une entrée dans `FACTORIES`.** Les prompts et la vérification des réponses sont dans `js/lib/generate.js` et ne dépendent d'aucun service.
 
-**Claude par l'abonnement de l'auteur (usage personnel seulement).** Le serveur local lance Claude Code, installé et connecté sur le PC, avec `claude -p` :
+**Côté serveur (`server/ai.py`).** Chaque service est une classe (`Service`) listée dans `SERVICES` ; la page les reçoit tous par le même chemin (`onThisComputer` dans `providers.js`). Un service par clé API, ou plus tard un service « hébergé » payé via Study Desk, est une classe de plus : les écrans ne changent pas.
+- `GET /api/ai` : la liste (`on`, `ready`, `problem`, `agreed`, `model`…) ; `PATCH /api/ai/{id}` : `{on, model, agreed: true}` ; `POST /api/ask?s={id}` avec `{prompt, images}` : réponse en lignes JSON (`{text}` au fil de l'eau, puis `{done, text, truncated}` ou `{error}`). Une ligne vide chaque seconde : si la page est partie, le programme est arrêté.
+- Réglages dans `ai.json` du dossier de données. Rien de ce qu'on étudie n'est écrit dans un journal.
+- L'utilisateur confirme avant le premier envoi à chaque service (`agreed`) ; le serveur refuse sinon.
+- Test : `dev/t_ai.py`, avec un faux Claude Code (`dev/fake_claude.py`).
+
+**Claude par l'abonnement de l'auteur (usage personnel seulement, fait).** Désactivé par défaut, à activer dans ··· > AI services. Le serveur local lance Claude Code, installé et connecté sur le PC, avec `claude -p` :
 - prompt par l'entrée standard, `--output-format stream-json --verbose --include-partial-messages` pour suivre la réponse ;
 - **sans `--bare`** : ce mode ignore l'abonnement et exige une clé API. La documentation annonce qu'il deviendra le mode par défaut de `-p` : vérifier à ce moment-là comment garder la connexion par abonnement ;
-- depuis un dossier vide et sans aucun outil autorisé : un PDF de cours ne doit rien pouvoir faire exécuter ;
+- depuis un dossier vide, avec `--tools "" --strict-mcp-config --restricted --disable-slash-commands --no-session-persistence` : un PDF de cours ne doit rien pouvoir faire exécuter ;
+- sans `ANTHROPIC_API_KEY` dans l'environnement du programme, pour que ce soit bien l'abonnement qui serve ;
 - commencer par le texte seul (`pictures: 0`), ajouter les images de pages ensuite.
 
 Documentation : https://code.claude.com/docs/en/headless

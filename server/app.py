@@ -8,7 +8,7 @@ Options: --port N (default 8765), --data FOLDER (default: see data_dir()), --no-
 Safety: listens on 127.0.0.1 only; every request must carry the cookie given for the secret link opened at start,
 and come with the right Host (and Origin, when the browser sends one). Without that, any web page open in the
 browser could read the data."""
-import argparse, http.cookies, http.server, json, os, queue, re, secrets, socket, sqlite3, sys, threading, time, urllib.parse, webbrowser
+import argparse, http.cookies, http.server, importlib.util, json, os, queue, re, secrets, socket, sqlite3, sys, threading, time, urllib.parse, webbrowser
 
 APP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 STATIC = ('index.html', 'css/', 'js/', 'vendor/')  # what the browser may load; never dev/, server/ or the data
@@ -20,6 +20,16 @@ MAX_ASSET = 200 * 1024 * 1024
 CSP = ("default-src 'self'; script-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; "
        "connect-src 'self'; worker-src 'self' blob:; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 COOKIE = 'sd_session'
+MAX_PROMPT = 8 * 1024 * 1024
+
+
+def _load(name):
+    """A module next to this file. Imported by path, so the server also starts with python -I."""
+    spec = importlib.util.spec_from_file_location(name, os.path.join(os.path.dirname(os.path.abspath(__file__)), name + '.py'))
+    m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m); return m
+
+
+ai_module = _load('ai')
 
 
 def data_dir():
@@ -131,7 +141,7 @@ class Hub:
         for q in list(self.subs): q.put({'c': collection, 'from': client})
 
 
-def make_handler(store, hub, token, port):
+def make_handler(store, hub, token, port, ai):
     hosts = {f'127.0.0.1:{port}', f'localhost:{port}'}
     origins = {'http://' + h for h in hosts}
 
@@ -233,7 +243,47 @@ def make_handler(store, hub, token, port):
                 return self.json({'id': store.upload(self.body(), (self.headers.get('Content-Type') or '').split(';')[0].strip().lower())})
             if name.startswith('assets/') and m == 'DELETE': store.remove(name[7:]); return self.json({'deleted': True})
             if name == 'events' and m == 'GET': return self.events()
+            if name == 'ai' and m == 'GET': return self.json(ai.describe())
+            if name.startswith('ai/') and name.count('/') == 1 and m == 'PATCH':
+                try: return self.json(ai.change(name[3:], json.loads(self.body() or b'null')))
+                except (ValueError, ai_module.AiError): raise ApiError('invalid_argument')
+            if name == 'ask' and m == 'POST': return self.ask(q.get('s', ''))
             raise ApiError('not_found', 404)
+
+        def ask(self, service):
+            """Streams one answer as lines of JSON: {"text": so far}…, then {"done": true, "text", "truncated"} or {"error": code}.
+            An empty line every second shows the page is still there: once it is gone, the request is stopped."""
+            n = int(self.headers.get('Content-Length') or 0)
+            if n > MAX_PROMPT: raise ApiError('prompt_too_large', 413)
+            try:
+                o = json.loads(self.rfile.read(n) or b'null')
+                prompt, images = o['prompt'], o.get('images') or []
+            except (ValueError, KeyError, TypeError):
+                raise ApiError('invalid_argument')
+            self.send_response(200)
+            for k, v in (('Content-Type', 'application/x-ndjson; charset=utf-8'), ('Cache-Control', 'no-store'), ('X-Content-Type-Options', 'nosniff'), ('Connection', 'close')):
+                self.send_header(k, v)
+            self.end_headers()
+            self.close_connection = True
+            lock, gone, last = threading.Lock(), threading.Event(), [0.0, '']
+
+            def line(value):
+                if gone.is_set(): return
+                try:
+                    with lock: self.wfile.write(json.dumps(value, ensure_ascii=False).encode() + b'\n'); self.wfile.flush()
+                except OSError: gone.set()
+
+            def on_text(text):
+                if time.monotonic() - last[0] > 0.3: last[0] = time.monotonic(); line({'text': text})
+
+            def cancelled():
+                if time.monotonic() - last[0] > 1: last[0] = time.monotonic(); line({})
+                return gone.is_set()
+            try:
+                text, truncated = ai.ask(service, prompt, images, on_text, cancelled)
+                line({'done': True, 'text': text, 'truncated': truncated})
+            except ai_module.AiError as e:
+                line({'error': e.code, 'detail': e.detail})
 
         def events(self):
             self.send_response(200)
@@ -281,7 +331,7 @@ def serve(port=8765, folder=None, browser=True, ready=None):
         return
     token = secrets.token_urlsafe(32)
     store, hub = Store(folder), Hub()
-    try: srv = Server(('127.0.0.1', port), make_handler(store, hub, token, port))
+    try: srv = Server(('127.0.0.1', port), make_handler(store, hub, token, port, ai_module.Ai(folder)))
     except OSError: sys.exit(f'Port {port} is used by another program. Close it, or start with --port 8766.')
     info = os.path.join(folder, 'server.json')
     with open(info, 'w', encoding='utf-8') as f: json.dump({'port': port, 'token': token, 'pid': os.getpid()}, f)
