@@ -26,7 +26,7 @@ L'auteur est étudiant en ingénierie, pas développeur de métier. Parle-lui en
 ## Principes
 - JavaScript en modules, sans framework ni compilation. Toute nouvelle dépendance doit être justifiée à l'auteur avant d'être ajoutée.
 - **Le calendrier est la base de l'app** : un clic sur un bloc ouvre la page du cours. Ne pas remplacer ce fonctionnement.
-- Garder le style visuel actuel (`css/app.css`).
+- Garder le style visuel actuel (`css/app.css`) : thème noir et sobre, l'interface en niveaux de gris, la couleur réservée aux matières. Pour toute retouche de l'interface, suivre le skill `antislop` (`.claude/skills/`).
 - Rien de personnel dans le code : ni cours, ni horaires, ni examens. Chaque fonction marche avec une base vide.
 - Une nouvelle fonction est un fichier qui appelle `extend({...})`. Un nouveau type de donnée est une ligne dans `js/schema.js`.
 - Le HTML des cartes est affiché tel quel : il doit être nettoyé à l'enregistrement, à l'import et à la restauration. Tout autre texte passe par `esc()`.
